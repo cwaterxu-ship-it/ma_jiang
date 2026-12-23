@@ -73,6 +73,7 @@ function createApp(opts = {}) {
     claimMs: opts.claimMs ?? 45000,
   };
   const configuredPort = opts.port || Number(process.env.PORT) || 3000;
+  const maxRooms = opts.maxRooms ?? 8;
 
   const musicDir = path.join(__dirname, '../music');
   app.use(express.static(path.join(__dirname, '../public')));
@@ -137,6 +138,7 @@ function createApp(opts = {}) {
         const token = String(data.token || '');
         if (!token) return reply(ack, { ok: false, error: '缺少身份' });
         detach(token);
+        if (rooms.size >= maxRooms) return reply(ack, { ok: false, error: '桌子满了' });
         const room = openRoom(makeCode(rooms));
         const name = cleanName(data.name);
         const joined = room.connectPlayer({ id: token, token, name, isBot: false });
@@ -183,6 +185,7 @@ function createApp(opts = {}) {
         const token = String(data.token || '');
         if (!token) return reply(ack, { ok: false, error: '缺少身份' });
         detach(token);
+        if (rooms.size >= maxRooms) return reply(ack, { ok: false, error: '桌子满了' });
         const room = openRoom(makeCode(rooms));
         room.connectPlayer({ id: token, token, name: cleanName(data.name), isBot: false });
         room.addBot();
