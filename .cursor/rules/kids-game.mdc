@@ -1,0 +1,13 @@
+---
+description: This mahjong game is played by kids. Keep turns slow and choices visual.
+alwaysApply: true
+---
+
+# Kid players
+
+This game is for children.
+
+- Show a choice on the tile faces. Do not label a choice with the written tile name when the pictures can show it.
+- Keep computer turns slow enough for a child to see the tile in the center and hear its name.
+- Use short words, one action per button, and big tiles.
+- Do not add dense text or extra strategy prompts on the play screen.
