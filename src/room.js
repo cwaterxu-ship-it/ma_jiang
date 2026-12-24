@@ -53,9 +53,38 @@ class Room {
     this.claimDeadline = null;
     this.pendingBu = null;
     this.laizi = false;
+    this.chat = [];
+    this.chatSeq = 0;
     this.onUpdate = () => {};
     this._hints = null;
     this._hintsTurn = -1;
+  }
+
+  say(playerId, text) {
+    const player = this.players.find((item) => item.id === playerId);
+    if (!player || player.isBot || !player.connected || player.left) {
+      return { ok: false, error: '不在房间里' };
+    }
+    const cleaned = String(text || '')
+      .replace(/[\u0000-\u001f\u007f]/g, '')
+      .replace(/[<>&]/g, '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 40);
+    if (!cleaned) return { ok: false, error: '请写一句话' };
+    const now = Date.now();
+    if (player.lastChatAt && now - player.lastChatAt < 700) return { ok: false, error: '慢一点' };
+    player.lastChatAt = now;
+    this.chatSeq += 1;
+    this.chat.push({
+      id: this.chatSeq,
+      seat: player.seat,
+      name: player.name,
+      text: cleaned,
+    });
+    if (this.chat.length > 40) this.chat.splice(0, this.chat.length - 40);
+    this.onUpdate();
+    return { ok: true };
   }
 
   connectPlayer({ id, token, name, isBot = false }) {
@@ -851,6 +880,7 @@ class Room {
       } : null,
       players: this.players.map((player) => this.snapshotPlayer(player, viewer, reveal)),
       log: this.log.slice(-16),
+      chat: this.chat,
       result: this.result,
     };
   }

@@ -259,6 +259,17 @@ function createApp(opts = {}) {
       reply(ack, room.backToLobby());
     });
 
+    socket.on('chat', (data = {}, ack) => {
+      const room = roomOf();
+      if (!room) return reply(ack, { ok: false, error: '不在房间里' });
+      try {
+        reply(ack, room.say(socket.data.playerId, data.text));
+      } catch (err) {
+        console.error(err);
+        reply(ack, { ok: false, error: '没有发出' });
+      }
+    });
+
     socket.on('leaveRoom', (_data, ack) => {
       const room = roomOf();
       const id = socket.data.playerId;

@@ -37,6 +37,72 @@ test('a ninth room is refused when eight tables are open', async () => {
   }
 });
 
+test('chat stays inside the same room', async () => {
+  const { server, io: serverIo } = createApp({ botDelay: 15, claimMs: 500, autoNextMs: 0 });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const port = server.address().port;
+  const sockets = [];
+  function connect() {
+    const socket = io(`http://127.0.0.1:${port}`, { transports: ['websocket'] });
+    sockets.push(socket);
+    return new Promise((resolve) => socket.on('connect', () => resolve(socket)));
+  }
+  function ask(socket, event, data) {
+    return new Promise((resolve) => socket.emit(event, data, resolve));
+  }
+  function nextChat(socket, text) {
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error(`did not see chat: ${text}`)), 2000);
+      const onState = (snapshot) => {
+        if (!(snapshot.chat || []).some((msg) => msg.text === text)) return;
+        clearTimeout(timer);
+        socket.off('state', onState);
+        resolve(snapshot);
+      };
+      socket.on('state', onState);
+    });
+  }
+  try {
+    const host = await connect();
+    const guest = await connect();
+    const other = await connect();
+    const created = await ask(host, 'createRoom', { name: '房主', token: 'chat-host' });
+    assert.equal(created.ok, true);
+    const joined = await ask(guest, 'joinRoom', { name: '客人', token: 'chat-guest', code: created.code });
+    assert.equal(joined.ok, true);
+    const elsewhere = await ask(other, 'createRoom', { name: '别桌', token: 'chat-other' });
+    assert.equal(elsewhere.ok, true);
+
+    const outsider = await ask(other, 'chat', { text: '不该串桌' });
+    assert.equal(outsider.ok, true);
+    const guestSaw = nextChat(guest, '你好 桌');
+    const sent = await ask(host, 'chat', { text: '  你好  <桌>  ' });
+    assert.equal(sent.ok, true);
+    const heard = await guestSaw;
+    assert.equal(heard.chat.at(-1).text, '你好 桌');
+    assert.equal(heard.chat.at(-1).name, '房主');
+    assert.equal(heard.chat.some((msg) => msg.text === '不该串桌'), false);
+
+    const otherState = await new Promise((resolve) => {
+      other.once('state', resolve);
+      other.emit('setLaizi', { on: false });
+    });
+    assert.equal((otherState.chat || []).some((msg) => msg.text === '你好 桌'), false);
+    assert.equal((otherState.chat || []).some((msg) => msg.text === '不该串桌'), true);
+
+    const blank = await ask(guest, 'chat', { text: '   ' });
+    assert.equal(blank.ok, false);
+    const stranger = await connect();
+    const blocked = await ask(stranger, 'chat', { text: '路过' });
+    assert.equal(blocked.ok, false);
+    assert.equal(blocked.error, '不在房间里');
+  } finally {
+    for (const socket of sockets) socket.close();
+    serverIo.close();
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
 test('music folder is listed for the player', async () => {
   const { server, io: serverIo } = createApp({ botDelay: 15, claimMs: 500, autoNextMs: 0 });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));

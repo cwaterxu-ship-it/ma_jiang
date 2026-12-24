@@ -37,6 +37,11 @@
   let musicVolume = storedVolume();
   let musicOpen = false;
   let musicEl = null;
+  let chatOpen = false;
+  let chatDraft = '';
+  let chatSeen = 0;
+  let chatFocus = false;
+  let chatStick = true;
   let suppress = false;
   let heard = false;
   let audioCtx = null;
@@ -188,8 +193,18 @@
           trackName = '';
           store.del('mj-music');
         }
+        if (!trackName && tracks.length) {
+          trackName = tracks[0].name;
+          store.set('mj-music', trackName);
+        }
+        startMusicIfReady();
       })
       .catch(() => {});
+  }
+
+  function startMusicIfReady() {
+    if (!musicArmed || !soundOn || !trackName) return;
+    if (!musicEl || musicEl.paused) playCurrent();
   }
 
   function chooseTrack(name) {
@@ -204,8 +219,10 @@
     render();
   }
 
+  let musicArmed = false;
   document.addEventListener('pointerdown', () => {
-    if (soundOn && trackName && musicEl?.paused) playCurrent();
+    musicArmed = true;
+    startMusicIfReady();
   });
 
   refreshMusic();
@@ -306,6 +323,7 @@
     state = next;
     if (next.code) store.set('mj-room', next.code);
     document.title = `麻将 · ${next.code}`;
+    if (chatOpen) markChatSeen();
     noteSounds(prev, next);
     render();
   });
@@ -353,11 +371,97 @@
     suppress = true;
     socket.emit('leaveRoom', {}, () => {
       state = null;
+      chatOpen = false;
+      chatDraft = '';
+      chatSeen = 0;
+      chatFocus = false;
       store.del('mj-room');
       document.title = '麻将 · Mahjong';
       render();
       setTimeout(() => { suppress = false; }, 600);
     });
+  }
+
+  function markChatSeen() {
+    const list = state?.chat || [];
+    if (list.length) chatSeen = list[list.length - 1].id;
+  }
+
+  function chatUnread() {
+    if (!state || chatOpen) return 0;
+    return (state.chat || []).filter((msg) => msg.id > chatSeen && msg.seat !== state.yourSeat).length;
+  }
+
+  function captureChatUi() {
+    if (!chatOpen) return;
+    const input = document.querySelector('#chat-text');
+    const list = document.querySelector('.chat-list');
+    if (input) {
+      chatDraft = input.value;
+      chatFocus = document.activeElement === input;
+    }
+    if (list) chatStick = list.scrollHeight - list.scrollTop - list.clientHeight < 28;
+  }
+
+  function restoreChatUi() {
+    if (!chatOpen) return;
+    const input = document.querySelector('#chat-text');
+    const list = document.querySelector('.chat-list');
+    if (input) {
+      input.value = chatDraft;
+      if (chatFocus) {
+        input.focus();
+        const end = chatDraft.length;
+        input.setSelectionRange(end, end);
+      }
+    }
+    if (list && chatStick) list.scrollTop = list.scrollHeight;
+  }
+
+  function sendChat() {
+    const text = chatDraft.trim();
+    if (!text) return;
+    send('chat', { text }, (res) => {
+      if (res?.ok) {
+        chatDraft = '';
+        const input = document.querySelector('#chat-text');
+        if (input) input.value = '';
+        chatFocus = true;
+        chatStick = true;
+        render();
+      }
+    });
+  }
+
+  function chatPanel() {
+    const panel = el('div', 'chat-pop');
+    const list = el('div', 'chat-list');
+    for (const msg of state.chat || []) {
+      const line = el('div', `chat-line${msg.seat === state.yourSeat ? ' mine' : ''}`);
+      line.append(el('b', null, msg.name));
+      line.append(el('span', null, msg.text));
+      list.append(line);
+    }
+    panel.append(list);
+    const form = el('form', 'chat-form');
+    const input = el('input');
+    input.id = 'chat-text';
+    input.maxLength = 40;
+    input.placeholder = '说一句';
+    input.autocomplete = 'off';
+    input.value = chatDraft;
+    input.addEventListener('input', () => { chatDraft = input.value; });
+    const go = el('button', 'primary', '发送');
+    go.type = 'submit';
+    form.append(input, go);
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      chatDraft = input.value;
+      sendChat();
+    });
+    panel.append(form);
+    panel.addEventListener('pointerdown', (event) => event.stopPropagation());
+    return panel;
   }
 
   function chooseTile(tile) {
@@ -723,16 +827,37 @@
     const musicBtn = el('button', musicOpen || trackName ? 'on' : '', '音乐');
     musicBtn.addEventListener('click', () => {
       musicOpen = !musicOpen;
+      chatOpen = false;
       refreshMusic().then(() => render());
     });
     tools.append(musicBtn);
+    if (state) {
+      const unread = chatUnread();
+      const chatBtn = el('button', chatOpen || unread ? 'on' : '', '说话');
+      if (unread) chatBtn.append(el('span', 'chat-badge', String(unread)));
+      chatBtn.addEventListener('click', () => {
+        chatOpen = !chatOpen;
+        musicOpen = false;
+        if (chatOpen) {
+          markChatSeen();
+          chatFocus = true;
+          chatStick = true;
+        } else {
+          chatFocus = false;
+        }
+        render();
+      });
+      tools.append(chatBtn);
+    }
     const rulesBtn = el('button', null, '规则');
     rulesBtn.addEventListener('click', () => {
       rulesOpen = true;
+      chatOpen = false;
       render();
     });
     tools.append(soundBtn, rulesBtn);
     if (musicOpen) tools.append(musicMenu());
+    if (state && chatOpen) tools.append(chatPanel());
     if (state) {
       const leave = el('button', null, '离开');
       leave.addEventListener('click', leaveRoom);
@@ -1102,6 +1227,7 @@
   }
 
   function render() {
+    captureChatUi();
     const page = !state ? renderGate() : state.phase === 'lobby' ? renderLobby() : renderTable();
     app.replaceChildren(page);
     if (rulesOpen) app.append(rulesCard());
@@ -1110,6 +1236,7 @@
       if (card) app.append(card);
     }
     if (toast) app.append(el('div', 'toast', toast));
+    restoreChatUi();
     requestAnimationFrame(fitHand);
   }
 
