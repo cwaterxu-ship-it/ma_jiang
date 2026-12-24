@@ -132,6 +132,27 @@ button:disabled { cursor: not-allowed; opacity: 0.45; }
   cursor: pointer;
 }
 
+.chat-dock {
+  position: relative;
+  z-index: 8;
+  flex: 0 0 auto;
+}
+
+.chat-dock > button {
+  border: 1px solid rgba(246, 226, 176, 0.35);
+  background: rgba(0, 0, 0, 0.18);
+  color: #f6ead2;
+  border-radius: 999px;
+  padding: 6px 12px;
+  font-size: 13px;
+}
+
+.chat-dock > button.on {
+  background: rgba(230, 195, 106, 0.2);
+  border-color: var(--gold);
+  color: var(--gold);
+}
+
 .chat-badge {
   display: inline-block;
   min-width: 16px;
@@ -147,7 +168,8 @@ button:disabled { cursor: not-allowed; opacity: 0.45; }
 .chat-pop {
   position: absolute;
   top: 46px;
-  right: 0;
+  left: 0;
+  right: auto;
   z-index: 8;
   display: flex;
   flex-direction: column;
@@ -841,7 +863,7 @@ button:disabled { cursor: not-allowed; opacity: 0.45; }
   .brand { min-width: 0; }
   .brand strong { font-size: 22px; }
   .top-meta, .brand span, .opp .badge.bot { display: none; }
-  .tools button { padding: 4px 8px; }
+  .tools button, .chat-dock > button { padding: 4px 8px; }
   .chat-pop { top: 40px; }
   .center { left: 96px; right: 96px; bottom: 220px; }
   .compass { width: 132px; height: 132px; }

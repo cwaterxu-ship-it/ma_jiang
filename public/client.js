@@ -783,8 +783,31 @@
     return line;
   }
 
+  function chatDock() {
+    const dock = el('div', 'chat-dock');
+    const unread = chatUnread();
+    const chatBtn = el('button', chatOpen || unread ? 'on' : '', '说话');
+    if (unread) chatBtn.append(el('span', 'chat-badge', String(unread)));
+    chatBtn.addEventListener('click', () => {
+      chatOpen = !chatOpen;
+      musicOpen = false;
+      if (chatOpen) {
+        markChatSeen();
+        chatFocus = true;
+        chatStick = true;
+      } else {
+        chatFocus = false;
+      }
+      render();
+    });
+    dock.append(chatBtn);
+    if (chatOpen) dock.append(chatPanel());
+    return dock;
+  }
+
   function topbar() {
     const bar = el('header', 'topbar');
+    if (state) bar.append(chatDock());
     const brand = el('div', 'brand');
     brand.append(el('strong', null, '麻将'));
     brand.append(el('span', null, 'Mahjong'));
@@ -831,24 +854,6 @@
       refreshMusic().then(() => render());
     });
     tools.append(musicBtn);
-    if (state) {
-      const unread = chatUnread();
-      const chatBtn = el('button', chatOpen || unread ? 'on' : '', '说话');
-      if (unread) chatBtn.append(el('span', 'chat-badge', String(unread)));
-      chatBtn.addEventListener('click', () => {
-        chatOpen = !chatOpen;
-        musicOpen = false;
-        if (chatOpen) {
-          markChatSeen();
-          chatFocus = true;
-          chatStick = true;
-        } else {
-          chatFocus = false;
-        }
-        render();
-      });
-      tools.append(chatBtn);
-    }
     const rulesBtn = el('button', null, '规则');
     rulesBtn.addEventListener('click', () => {
       rulesOpen = true;
@@ -857,7 +862,6 @@
     });
     tools.append(soundBtn, rulesBtn);
     if (musicOpen) tools.append(musicMenu());
-    if (state && chatOpen) tools.append(chatPanel());
     if (state) {
       const leave = el('button', null, '离开');
       leave.addEventListener('click', leaveRoom);
