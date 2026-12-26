@@ -864,7 +864,15 @@ button:disabled { cursor: not-allowed; opacity: 0.45; }
   .brand strong { font-size: 22px; }
   .top-meta, .brand span, .opp .badge.bot { display: none; }
   .tools button, .chat-dock > button { padding: 4px 8px; }
-  .chat-pop { top: 40px; }
+  .page > .chat-pop {
+    position: static;
+    width: auto;
+    margin: 0 10px 8px;
+  }
+  .page > .chat-pop .chat-list {
+    min-height: 36px;
+    max-height: 72px;
+  }
   .center { left: 96px; right: 96px; bottom: 220px; }
   .compass { width: 132px; height: 132px; }
   .tile.hero { width: 56px; height: 80px; }

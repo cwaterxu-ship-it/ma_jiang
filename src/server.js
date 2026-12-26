@@ -40,6 +40,7 @@ function makeCode(rooms) {
 }
 
 const MUSIC_EXT = new Set(['.mp3', '.m4a', '.mp4', '.wav', '.ogg', '.aac', '.flac', '.webm']);
+const MUSIC_RANK = { '.m4a': 0, '.mp3': 1, '.aac': 2, '.wav': 3, '.ogg': 4, '.flac': 5, '.webm': 6, '.mp4': 7 };
 
 function listMusic(dir) {
   let names = [];
@@ -48,17 +49,21 @@ function listMusic(dir) {
   } catch {
     return [];
   }
-  return names
-    .filter((name) => {
-      if (!name || name.startsWith('.')) return false;
-      if (name.includes('/') || name.includes('\\')) return false;
-      return MUSIC_EXT.has(path.extname(name).toLowerCase());
-    })
-    .sort((a, b) => a.localeCompare(b, 'zh'))
-    .map((name) => ({
-      name,
-      label: path.basename(name, path.extname(name)),
-    }));
+  const best = new Map();
+  for (const name of names) {
+    if (!name || name.startsWith('.')) continue;
+    if (name.includes('/') || name.includes('\\')) continue;
+    const ext = path.extname(name).toLowerCase();
+    if (!MUSIC_EXT.has(ext)) continue;
+    const label = path.basename(name, path.extname(name));
+    const prev = best.get(label);
+    if (!prev || (MUSIC_RANK[ext] ?? 9) < (MUSIC_RANK[path.extname(prev).toLowerCase()] ?? 9)) {
+      best.set(label, name);
+    }
+  }
+  return [...best.entries()]
+    .sort((a, b) => a[0].localeCompare(b[0], 'zh'))
+    .map(([label, name]) => ({ name, label }));
 }
 
 function createApp(opts = {}) {

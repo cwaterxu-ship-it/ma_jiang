@@ -110,7 +110,7 @@ test('music folder is listed for the player', async () => {
     const port = server.address().port;
     const res = await fetch(`http://127.0.0.1:${port}/api/music`);
     const body = await res.json();
-    assert.ok(body.tracks.some((track) => track.name === 'happy.mp4' && track.label === 'happy'));
+    assert.ok(body.tracks.some((track) => track.label === 'happy' && /\.(m4a|mp4)$/.test(track.name)));
   } finally {
     serverIo.close();
     await new Promise((resolve) => server.close(resolve));

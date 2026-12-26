@@ -76,19 +76,27 @@
     }, 2400);
   }
 
+  function audioContext() {
+    const Ctor = window.AudioContext || window.webkitAudioContext;
+    if (!Ctor) return null;
+    if (!audioCtx) audioCtx = new Ctor();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    return audioCtx;
+  }
+
   function tone(freq, dur, type = 'sine', gain = 0.04) {
     if (!soundOn) return;
     try {
-      if (!audioCtx) audioCtx = new AudioContext();
-      if (audioCtx.state === 'suspended') audioCtx.resume();
-      const t = audioCtx.currentTime;
-      const osc = audioCtx.createOscillator();
-      const amp = audioCtx.createGain();
+      const ctx = audioContext();
+      if (!ctx) return;
+      const t = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const amp = ctx.createGain();
       osc.type = type;
       osc.frequency.value = freq;
       amp.gain.setValueAtTime(gain, t);
       amp.gain.exponentialRampToValueAtTime(0.001, t + dur);
-      osc.connect(amp).connect(audioCtx.destination);
+      osc.connect(amp).connect(ctx.destination);
       osc.start(t);
       osc.stop(t + dur);
     } catch { /* audio is optional */ }
@@ -128,6 +136,7 @@
       if (!speechQueue.length) setMusicDuck(false);
       pumpSpeech();
     };
+    try { window.speechSynthesis.resume(); } catch { /* iOS can pause speech */ }
     window.speechSynthesis.speak(utter);
   }
 
@@ -167,21 +176,33 @@
     applyMusicVolume();
   }
 
+  function ensureMusicEl() {
+    if (musicEl) return musicEl;
+    musicEl = document.createElement('video');
+    musicEl.loop = true;
+    musicEl.playsInline = true;
+    musicEl.setAttribute('playsinline', '');
+    musicEl.setAttribute('webkit-playsinline', 'true');
+    musicEl.preload = 'auto';
+    musicEl.setAttribute('aria-hidden', 'true');
+    musicEl.style.cssText = 'position:fixed;width:1px;height:1px;opacity:0;pointer-events:none';
+    document.body.appendChild(musicEl);
+    return musicEl;
+  }
+
   function playCurrent() {
     if (!soundOn || !trackName) {
       if (musicEl) musicEl.pause();
       return;
     }
-    if (!musicEl) {
-      musicEl = new Audio();
-      musicEl.loop = true;
-    }
+    const player = ensureMusicEl();
     applyMusicVolume();
-    if (musicEl.dataset.file !== trackName) {
-      musicEl.dataset.file = trackName;
-      musicEl.src = `/music/${encodeURIComponent(trackName)}`;
+    if (player.dataset.file !== trackName) {
+      player.dataset.file = trackName;
+      player.src = `/music/${encodeURIComponent(trackName)}`;
     }
-    musicEl.play().catch(() => {});
+    const attempt = player.play();
+    if (attempt && attempt.catch) attempt.catch(() => {});
   }
 
   function refreshMusic() {
@@ -220,10 +241,37 @@
   }
 
   let musicArmed = false;
-  document.addEventListener('pointerdown', () => {
+  let audioUnlocked = false;
+
+  function unlockAudio() {
     musicArmed = true;
+    try {
+      const ctx = audioContext();
+      if (ctx) {
+        const buffer = ctx.createBuffer(1, 1, 22050);
+        const source = ctx.createBufferSource();
+        source.buffer = buffer;
+        source.connect(ctx.destination);
+        source.start(0);
+      }
+    } catch { /* audio is optional */ }
+    if (!audioUnlocked && window.speechSynthesis) {
+      audioUnlocked = true;
+      try {
+        const warm = new SpeechSynthesisUtterance(' ');
+        warm.volume = 0;
+        warm.lang = 'zh-CN';
+        window.speechSynthesis.speak(warm);
+      } catch { /* speech is optional */ }
+    } else {
+      audioUnlocked = true;
+    }
     startMusicIfReady();
-  });
+  }
+
+  document.addEventListener('pointerdown', unlockAudio, true);
+  document.addEventListener('touchstart', unlockAudio, { capture: true, passive: true });
+  document.addEventListener('keydown', unlockAudio, true);
 
   refreshMusic();
 
@@ -801,8 +849,12 @@
       render();
     });
     dock.append(chatBtn);
-    if (chatOpen) dock.append(chatPanel());
+    if (chatOpen && !phoneLayout()) dock.append(chatPanel());
     return dock;
+  }
+
+  function phoneLayout() {
+    return window.matchMedia('(max-width: 720px)').matches;
   }
 
   function topbar() {
@@ -1234,6 +1286,10 @@
     captureChatUi();
     const page = !state ? renderGate() : state.phase === 'lobby' ? renderLobby() : renderTable();
     app.replaceChildren(page);
+    if (state && chatOpen && phoneLayout()) {
+      const bar = page.querySelector('.topbar');
+      if (bar) bar.after(chatPanel());
+    }
     if (rulesOpen) app.append(rulesCard());
     else if (state?.phase === 'roundEnd') {
       const card = resultCard();
@@ -1259,6 +1315,15 @@
       note.textContent = `自动开始 ${left}s`;
     }
   }, 250);
+
+  setInterval(() => {
+    if (!speechBusy || !window.speechSynthesis) return;
+    try { window.speechSynthesis.resume(); } catch { /* iOS can pause speech */ }
+  }, 5000);
+
+  window.addEventListener('resize', () => {
+    if (state) render();
+  });
 
   render();
 })();
